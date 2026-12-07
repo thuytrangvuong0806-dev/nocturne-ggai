@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nocturne — GGAI Novel Reader Theme
 // @namespace    https://nocturne.ggai.reader
-// @version      6.2.0
+// @version      6.3.0
 // @description  Theme đọc tiểu thuyết darkmode cho Google AI Studio
 // @match        https://aistudio.google.com/*
 // @run-at       document-start
@@ -192,51 +192,11 @@
   };
 
   const TITLE_FONTS = {
-    playfair: {
-      name: 'Playfair',
-      desc: 'Tiểu thuyết sang',
-      stack: "'Playfair Display', Georgia, serif",
-      style: 'italic',
-      weight: '500',
-      size: '22px',
-      spacing: '0.02em',
-    },
-    cormorant: {
-      name: 'Cormorant',
-      desc: 'Mảnh cổ điển',
-      stack: "'Cormorant Garamond', Georgia, serif",
-      style: 'italic',
-      weight: '600',
-      size: '25px',
-      spacing: '0.03em',
-    },
-    cinzel: {
-      name: 'Cinzel',
-      desc: 'Khắc chữ thiên văn',
-      stack: "'Cinzel', Georgia, serif",
-      style: 'normal',
-      weight: '500',
-      size: '18.5px',
-      spacing: '0.10em',
-    },
-    ebGaramond: {
-      name: 'Garamond',
-      desc: 'Bìa sách cổ',
-      stack: "'EB Garamond', Georgia, serif",
-      style: 'italic',
-      weight: '500',
-      size: '24px',
-      spacing: '0.02em',
-    },
-    lora: {
-      name: 'Lora',
-      desc: 'Đồng bộ truyện',
-      stack: "'Lora', Georgia, serif",
-      style: 'italic',
-      weight: '500',
-      size: '21px',
-      spacing: '0.02em',
-    },
+    playfair: { name: 'Playfair', desc: 'Tiểu thuyết sang', stack: "'Playfair Display', Georgia, serif", style: 'italic', weight: '500', size: '22px', spacing: '0.02em' },
+    cormorant: { name: 'Cormorant', desc: 'Mảnh cổ điển', stack: "'Cormorant Garamond', Georgia, serif", style: 'italic', weight: '600', size: '25px', spacing: '0.03em' },
+    cinzel: { name: 'Cinzel', desc: 'Khắc chữ thiên văn', stack: "'Cinzel', Georgia, serif", style: 'normal', weight: '500', size: '18.5px', spacing: '0.10em' },
+    ebGaramond: { name: 'Garamond', desc: 'Bìa sách cổ', stack: "'EB Garamond', Georgia, serif", style: 'italic', weight: '500', size: '24px', spacing: '0.02em' },
+    lora: { name: 'Lora', desc: 'Đồng bộ truyện', stack: "'Lora', Georgia, serif", style: 'italic', weight: '500', size: '21px', spacing: '0.02em' },
   };
 
   const RUN_PRESETS = [
@@ -382,26 +342,8 @@
   }
 
   /* =========================================================================
-   * 2. iOS SAFARI ANTI-AUTO-ZOOM VIEWPORT SHIELD + SAFE DOM HELPERS
+   * 2. TRUSTED-TYPES SAFE DOM & SVG HELPERS
    * ========================================================================= */
-  function lockIOSInputAutoZoom() {
-    if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
-    const head = document.head || document.documentElement;
-    if (!head) return;
-    let meta = document.querySelector('meta[name="viewport"]');
-    if (!meta) {
-      meta = document.createElement('meta');
-      meta.name = 'viewport';
-      meta.content = 'width=device-width, initial-scale=1, maximum-scale=1';
-      head.appendChild(meta);
-    } else if (!/maximum-scale\s*=\s*1(\.0)?\b/i.test(meta.content || '')) {
-      const base = (meta.content || 'width=device-width, initial-scale=1')
-        .replace(/,?\s*maximum-scale\s*=\s*[^,]*/gi, '')
-        .trim();
-      meta.content = `${base}, maximum-scale=1`;
-    }
-  }
-
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -1225,7 +1167,7 @@
   }
 
   /* =========================================================================
-   * 7. GOOGLE FONTS & PAGE STYLESHEET (FIXED 16px SPECIFICITY ANTI-ZOOM!)
+   * 7. GOOGLE FONTS & PAGE STYLESHEET (PINCH-ZOOM UNLOCKED + 17px MOBILE INPUTS)
    * ========================================================================= */
   function ensureFontsLoaded() {
     if (document.getElementById('nv-google-fonts')) return;
@@ -1301,7 +1243,6 @@ ms-chunk-editor {
 }
 
 ms-autoscroll-container {
-  touch-action: pan-y !important;
   overscroll-behavior-x: none !important;
 }
 
@@ -1450,7 +1391,7 @@ ms-model-selector-panel {
 [data-nv-history-search="1"] input {
   color: var(--nv-text-strong) !important;
   background: transparent !important;
-  font-size: 16px !important;
+  font-size: 17px !important;
 }
 
 ::-webkit-scrollbar { width: 4px; height: 4px; }
@@ -1670,7 +1611,7 @@ ms-chat-turn[data-nv-role="thought"] {
   margin-bottom: 6px !important;
 }
 
-/* Tight Multi-line Edit Fix + High-Specificity iOS 16px Anti-Zoom Lock */
+/* Tight Multi-line Edit Fix + 17px Anti-Auto-Zoom (Never Blocks Pinch-Zoom!) */
 ms-chat-turn[data-nv-editing="1"],
 ms-chat-turn[data-nv-deleting="1"],
 ms-chat-turn[data-nv-inview="1"],
@@ -1733,8 +1674,8 @@ ms-chat-turn textarea {
 }
 ms-chat-turn textarea:focus { border-color: var(--nv-accent) !important; }
 
-/* STRICT HIGH-SPECIFICITY 16px ON MOBILE INPUTS/TEXTAREAS (BEATS [data-nv-edit-ta="1"]!) */
-@media (max-width: 768px) {
+/* STRICT 17px ON MOBILE INPUTS/TEXTAREAS (Safely above iOS 16px threshold even at 90% zoom!) */
+@media (max-width: 900px) {
   html body ms-chat-turn textarea[data-nv-edit-ta="1"],
   html body ms-chat-turn textarea,
   html body [data-nv-composer="1"] textarea,
@@ -1742,7 +1683,7 @@ ms-chat-turn textarea:focus { border-color: var(--nv-accent) !important; }
   html body input[type="text"],
   html body input[type="search"],
   html body input[type="url"] {
-    font-size: 16px !important;
+    font-size: 17px !important;
   }
 }
 
@@ -1903,7 +1844,7 @@ ms-prompt-box,
 
 [data-nv-composer="1"] textarea {
   font-family: var(--nv-font-family) !important;
-  font-size: 16px !important;
+  font-size: 17px !important;
   line-height: 1.5 !important;
   color: var(--nv-text-strong) !important;
   caret-color: var(--nv-accent) !important;
@@ -2109,7 +2050,6 @@ html.nv-perf-mode * {
     root.classList.toggle('nv-inline-thought-btn', !!settings.inlineThoughtDismiss);
     root.classList.toggle('nv-dim-chrome', !!settings.dimChrome);
 
-    lockIOSInputAutoZoom();
     syncLeftMenuDrawer();
     syncHistoryPage();
     tagHeaderBranding();
@@ -3076,7 +3016,7 @@ html.nv-perf-mode * {
 .nv-range { -webkit-appearance: none; appearance: none; width: 100%; height: 3px; border-radius: 999px; background: var(--nv-border); outline: none; cursor: pointer; }
 .nv-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--nv-accent); border: 2px solid var(--nv-surface); cursor: pointer; }
 
-.nv-input { width: 100%; height: 38px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--nv-border); background: var(--nv-bg); color: var(--nv-text-strong); font-family: inherit; font-size: 16px; outline: none; }
+.nv-input { width: 100%; height: 38px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--nv-border); background: var(--nv-bg); color: var(--nv-text-strong); font-family: inherit; font-size: 17px; outline: none; }
 .nv-input::placeholder { color: var(--nv-text-muted); opacity: 0.72; font-size: 13px; }
 .nv-input:focus { border-color: var(--nv-accent); }
 
@@ -3589,7 +3529,6 @@ html.nv-perf-mode * {
       scanTimer = null;
       if (isRealDeleting) return;
       requestAnimationFrame(() => {
-        lockIOSInputAutoZoom();
         ensureBgLayer();
         syncLeftMenuDrawer();
         syncHistoryPage();
@@ -3684,13 +3623,11 @@ html.nv-perf-mode * {
     });
   }
 
-  lockIOSInputAutoZoom();
   injectBaseStyle();
   ensureFontsLoaded();
   applySettingsToPage(false);
 
   function onReady() {
-    lockIOSInputAutoZoom();
     ensureBgLayer();
     mountUI();
     applySettingsToPage(true);
@@ -3702,3 +3639,4 @@ html.nv-perf-mode * {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady, { once: true });
   else onReady();
 })();
+
