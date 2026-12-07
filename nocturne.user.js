@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nocturne — GGAI Novel Reader Theme
 // @namespace    https://nocturne.ggai.reader
-// @version      6.1.0
+// @version      6.2.0
 // @description  Theme đọc tiểu thuyết darkmode cho Google AI Studio
 // @match        https://aistudio.google.com/*
 // @run-at       document-start
@@ -13,8 +13,8 @@
 (() => {
   'use strict';
 
-  if (window.__NOCTURNE_GGAI_V61__) return;
-  window.__NOCTURNE_GGAI_V61__ = true;
+  if (window.__NOCTURNE_GGAI_LOADED__) return;
+  window.__NOCTURNE_GGAI_LOADED__ = true;
 
   const STORAGE_KEY = 'nocturne_ggai_settings_v5';
   const CUSTOM_BG_KEY = 'nocturne_ggai_custom_bg_v3';
@@ -351,9 +351,10 @@
         ...DEFAULT_SETTINGS,
         ...parsed,
         titleFont: TITLE_FONTS[parsed.titleFont] ? parsed.titleFont : DEFAULT_SETTINGS.titleFont,
-        runningText: typeof parsed.runningText === 'string' && parsed.runningText.trim()
-          ? parsed.runningText
-          : DEFAULT_SETTINGS.runningText,
+        runningText:
+          typeof parsed.runningText === 'string' && parsed.runningText.trim()
+            ? parsed.runningText
+            : DEFAULT_SETTINGS.runningText,
       };
     } catch {
       return { ...DEFAULT_SETTINGS };
@@ -381,8 +382,26 @@
   }
 
   /* =========================================================================
-   * 2. TRUSTED-TYPES SAFE DOM & SVG HELPERS
+   * 2. iOS SAFARI ANTI-AUTO-ZOOM VIEWPORT SHIELD + SAFE DOM HELPERS
    * ========================================================================= */
+  function lockIOSInputAutoZoom() {
+    if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+    const head = document.head || document.documentElement;
+    if (!head) return;
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'viewport';
+      meta.content = 'width=device-width, initial-scale=1, maximum-scale=1';
+      head.appendChild(meta);
+    } else if (!/maximum-scale\s*=\s*1(\.0)?\b/i.test(meta.content || '')) {
+      const base = (meta.content || 'width=device-width, initial-scale=1')
+        .replace(/,?\s*maximum-scale\s*=\s*[^,]*/gi, '')
+        .trim();
+      meta.content = `${base}, maximum-scale=1`;
+    }
+  }
+
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -951,12 +970,10 @@
     }
   }
 
-  // Fast, accurate detection of top-header "Playground" title ONLY (100% excludes left menu!)
   const LEFT_MENU_EXCLUDE =
     '#nocturne-ui-root, ms-chat-turn, [data-nv-composer="1"], [data-nv-nav-drawer="1"], nav, aside, ms-navbar, ms-left-nav, mat-sidenav, mat-drawer, .mat-drawer, [role="navigation"], a';
 
   function tagHeaderBranding() {
-    // Fast targeted selectors covering all GGAI header/toolbar layouts without scanning chat prose!
     const candidates = document.querySelectorAll(
       'h1, h2, h3, [class*="header"] span, [class*="header"] div, [class*="toolbar"] span, [class*="toolbar"] div, [class*="title"], ms-header-root *, ms-toolbar *, header *'
     );
@@ -1208,7 +1225,7 @@
   }
 
   /* =========================================================================
-   * 7. GOOGLE FONTS (INCLUDES PLAYFAIR DISPLAY & CINZEL FOR PLAYGROUND TITLE)
+   * 7. GOOGLE FONTS & PAGE STYLESHEET (FIXED 16px SPECIFICITY ANTI-ZOOM!)
    * ========================================================================= */
   function ensureFontsLoaded() {
     if (document.getElementById('nv-google-fonts')) return;
@@ -1353,7 +1370,6 @@ header,
   border-bottom: 1px solid var(--nv-border-subtle) !important;
 }
 
-/* Custom Editorial Font for Top-Header "Playground" & "History" ONLY */
 [data-nv-brand-title="1"] {
   font-family: var(--nv-title-font, 'Playfair Display', Georgia, serif) !important;
   font-style: var(--nv-title-style, italic) !important;
@@ -1654,7 +1670,7 @@ ms-chat-turn[data-nv-role="thought"] {
   margin-bottom: 6px !important;
 }
 
-/* Tight Multi-line Edit Fix + Anti iOS Auto-Zoom */
+/* Tight Multi-line Edit Fix + High-Specificity iOS 16px Anti-Zoom Lock */
 ms-chat-turn[data-nv-editing="1"],
 ms-chat-turn[data-nv-deleting="1"],
 ms-chat-turn[data-nv-inview="1"],
@@ -1717,9 +1733,15 @@ ms-chat-turn textarea {
 }
 ms-chat-turn textarea:focus { border-color: var(--nv-accent) !important; }
 
+/* STRICT HIGH-SPECIFICITY 16px ON MOBILE INPUTS/TEXTAREAS (BEATS [data-nv-edit-ta="1"]!) */
 @media (max-width: 768px) {
-  ms-chat-turn textarea,
-  [data-nv-composer="1"] textarea {
+  html body ms-chat-turn textarea[data-nv-edit-ta="1"],
+  html body ms-chat-turn textarea,
+  html body [data-nv-composer="1"] textarea,
+  html body textarea,
+  html body input[type="text"],
+  html body input[type="search"],
+  html body input[type="url"] {
     font-size: 16px !important;
   }
 }
@@ -1902,7 +1924,6 @@ ms-prompt-box,
   background-color: rgba(var(--nv-composer-rgb), 0.56) !important;
 }
 
-/* --- Run Button (Idle State) --- */
 ms-run-button button,
 button.run-button {
   border-radius: 999px !important;
@@ -1953,7 +1974,7 @@ button[data-nv-run-custom="1"]:not([data-nv-run-running="1"])::after {
   white-space: nowrap;
 }
 
-/* --- Run Button (ACTIVE GENERATING STATE — Clearly distinct so user never mis-taps Stop!) --- */
+/* Run Button — Active Generating State */
 button[data-nv-run-running="1"] {
   font-size: 0 !important;
   padding-left: 14px !important;
@@ -1968,12 +1989,9 @@ button[data-nv-run-running="1"] {
   box-shadow: inset 0 1px 0 rgba(242, 200, 194, 0.22), 0 2px 12px rgba(0, 0, 0, 0.30) !important;
   opacity: 1 !important;
 }
-
 button[data-nv-run-running="1"] > *:not(.mat-mdc-button-touch-target) {
   display: none !important;
 }
-
-/* Subtle breathing dot indicator */
 button[data-nv-run-running="1"]::before {
   content: '';
   width: 6px;
@@ -1983,7 +2001,6 @@ button[data-nv-run-running="1"]::before {
   flex-shrink: 0;
   animation: nvRunPulse 1.4s ease-in-out infinite;
 }
-
 button[data-nv-run-running="1"]::after {
   content: attr(data-nv-running-text);
   font-family: var(--nv-font-family);
@@ -2092,6 +2109,7 @@ html.nv-perf-mode * {
     root.classList.toggle('nv-inline-thought-btn', !!settings.inlineThoughtDismiss);
     root.classList.toggle('nv-dim-chrome', !!settings.dimChrome);
 
+    lockIOSInputAutoZoom();
     syncLeftMenuDrawer();
     syncHistoryPage();
     tagHeaderBranding();
@@ -2687,7 +2705,7 @@ html.nv-perf-mode * {
   }
 
   /* =========================================================================
-   * 9. BULLETPROOF RUN / GENERATING STATE DETECTION (4 SIGNALS!)
+   * 9. BULLETPROOF RUN / GENERATING STATE DETECTION
    * ========================================================================= */
   function findRunButton() {
     return (
@@ -2703,7 +2721,6 @@ html.nv-perf-mode * {
 
   function isAIStudioGenerating(btn) {
     if (btn) {
-      // Signal 1: Explicit button or ms-run-button classes / aria-labels
       const host = btn.closest('ms-run-button');
       if (
         btn.classList.contains('stoppable') ||
@@ -2717,7 +2734,6 @@ html.nv-perf-mode * {
       const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
       if (/stop|cancel|abort|interrupt|dừng/i.test(aria)) return true;
 
-      // Signal 2: Spinners, Stop icon ligatures, Stop SVG <rect>, or Stop text
       if (btn.querySelector('mat-spinner, mat-progress-spinner, .spinner, .stop-icon, .stoppable-icon')) return true;
 
       for (const ic of btn.querySelectorAll('mat-icon, .material-symbols-outlined, .material-icons, .google-symbols')) {
@@ -2729,19 +2745,15 @@ html.nv-perf-mode * {
 
       const rawText = (btn.textContent || '').trim().toLowerCase();
       if (/\b(stop|cancel)\b/i.test(rawText)) return true;
-
-      // Inline SVG square Stop icon when button no longer says "Run"
       if (btn.querySelector('svg rect') && !/\brun\b/i.test(rawText)) return true;
     }
 
-    // Signal 3: Last chat turn actively shows "Thinking..." or streaming spinner!
     const allTurns = document.querySelectorAll('ms-chat-turn');
     const lastTurn = allTurns.length > 0 ? allTurns[allTurns.length - 1] : null;
     if (lastTurn) {
       if (lastTurn.querySelector('mat-spinner, mat-progress-spinner, .thinking-spinner, .streaming, [aria-busy="true"]')) {
         return true;
       }
-      // Check if last turn currently shows active "Thinking..." (without finished prose/thought chevron)
       const snippet = (lastTurn.textContent || '').slice(0, 140);
       if (/\bthinking(\.\.\.|…)/i.test(snippet) && !lastTurn.querySelector('button[aria-label*="Good response"]')) {
         return true;
@@ -3324,7 +3336,6 @@ html.nv-perf-mode * {
         fontGrid.appendChild(card);
       }
 
-      // Dedicated Playground Header Title Font Picker
       const titleGrid = el('div', { className: 'nv-grid-2' });
       const titleCards = [];
       for (const [id, tf] of Object.entries(TITLE_FONTS)) {
@@ -3578,6 +3589,7 @@ html.nv-perf-mode * {
       scanTimer = null;
       if (isRealDeleting) return;
       requestAnimationFrame(() => {
+        lockIOSInputAutoZoom();
         ensureBgLayer();
         syncLeftMenuDrawer();
         syncHistoryPage();
@@ -3616,7 +3628,6 @@ html.nv-perf-mode * {
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
-    // Instant check when user clicks Run or Rerun so button switches to "● đang hồi đáp…" right away!
     document.addEventListener(
       'click',
       (e) => {
@@ -3673,11 +3684,13 @@ html.nv-perf-mode * {
     });
   }
 
+  lockIOSInputAutoZoom();
   injectBaseStyle();
   ensureFontsLoaded();
   applySettingsToPage(false);
 
   function onReady() {
+    lockIOSInputAutoZoom();
     ensureBgLayer();
     mountUI();
     applySettingsToPage(true);
@@ -3689,4 +3702,3 @@ html.nv-perf-mode * {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady, { once: true });
   else onReady();
 })();
-
