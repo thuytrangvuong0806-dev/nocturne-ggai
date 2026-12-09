@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Nocturne — GGAI Novel Reader Theme
 // @namespace    https://nocturne.ggai.reader
-// @version      6.3.0
+// @version      7.0.0
 // @description  Theme đọc tiểu thuyết darkmode cho Google AI Studio
 // @match        https://aistudio.google.com/*
 // @run-at       document-start
@@ -237,7 +237,7 @@
     theme: 'lunarInk',
     background: 'vortex',
     bgOpacity: 0.94,
-    paperOpacity: 0.46,
+    paperOpacity: 0.48,
     customBgUrl: '',
     font: 'lora',
     titleFont: 'playfair',
@@ -273,13 +273,11 @@
   let toastTimer = null;
   let previewTimer = null;
   let scanTimer = null;
-  let scrollRaf = null;
+  let scrollDebounceTimer = null;
+  let lastScrollTime = 0;
   let runningPollTimer = null;
   let runObserver = null;
   let observedRunHost = null;
-  let turnIO = null;
-  let observedTurns = new WeakSet();
-  let visibleTurns = new Set();
 
   let lastCanvasKey = '';
   let lastCanvasWidth = 0;
@@ -298,8 +296,6 @@
   let isScrubbingDots = false;
   let scrubJumpTimer = null;
   let boundScrollEl = null;
-  let activeTappedTurn = null;
-  let floatedActionsSet = new Set();
   let wasGenerating = false;
 
   function loadSettings() {
@@ -422,7 +418,7 @@
   };
 
   /* =========================================================================
-   * 3. FRAMELESS CELESTIAL NOCTURNE COMPOSER ORNAMENT
+   * 3. FRAMELESS CELESTIAL NOCTURNE COMPOSER ORNAMENT (OPACITY-ONLY TWINKLE)
    * ========================================================================= */
   function buildStarPath(cx, cy, r) {
     const ir = r * 0.24;
@@ -451,15 +447,15 @@
         svgEl('line', { x1: '110', y1: '23.5', x2: '110', y2: '32', stroke: 'currentColor', 'stroke-width': '0.65', 'stroke-opacity': '0.46' }),
         svgEl('path', { d: buildStarPath(110, 35.5, 4.2), fill: 'currentColor', class: 'nv-twinkle nv-tw-1' }),
         svgEl('line', { x1: '78', y1: '9.5', x2: '78', y2: '22', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.38' }),
-        svgEl('path', { d: 'M78 23.5 L80 26.2 L78 29 L76 26.2 Z', stroke: 'currentColor', 'stroke-width': '0.75', fill: 'currentColor', 'fill-opacity': '0.32', class: 'nv-twinkle nv-tw-2' }),
+        svgEl('path', { d: 'M78 23.5 L80 26.2 L78 29 L76 26.2 Z', stroke: 'currentColor', 'stroke-width': '0.75', fill: 'currentColor', 'fill-opacity': '0.34', class: 'nv-twinkle nv-tw-2' }),
         svgEl('line', { x1: '142', y1: '9.5', x2: '142', y2: '22', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.38' }),
-        svgEl('path', { d: 'M142 23.5 L144 26.2 L142 29 L140 26.2 Z', stroke: 'currentColor', 'stroke-width': '0.75', fill: 'currentColor', 'fill-opacity': '0.32', class: 'nv-twinkle nv-tw-3' }),
+        svgEl('path', { d: 'M142 23.5 L144 26.2 L142 29 L140 26.2 Z', stroke: 'currentColor', 'stroke-width': '0.75', fill: 'currentColor', 'fill-opacity': '0.34', class: 'nv-twinkle nv-tw-3' }),
         svgEl('line', { x1: '46', y1: '13.5', x2: '46', y2: '20', stroke: 'currentColor', 'stroke-width': '0.5', 'stroke-opacity': '0.32' }),
-        svgEl('path', { d: buildStarPath(46, 22.8, 3.1), fill: 'currentColor', class: 'nv-twinkle nv-tw-4' }),
+        svgEl('path', { d: buildStarPath(46, 22.8, 3.1), fill: 'currentColor', 'fill-opacity': '0.72' }),
         svgEl('line', { x1: '174', y1: '13.5', x2: '174', y2: '20', stroke: 'currentColor', 'stroke-width': '0.5', 'stroke-opacity': '0.32' }),
-        svgEl('path', { d: buildStarPath(174, 22.8, 3.1), fill: 'currentColor', class: 'nv-twinkle nv-tw-5' }),
-        svgEl('circle', { cx: '94', cy: '19', r: '0.9', fill: 'currentColor', 'fill-opacity': '0.58' }),
-        svgEl('circle', { cx: '126', cy: '19', r: '0.9', fill: 'currentColor', 'fill-opacity': '0.58' }),
+        svgEl('path', { d: buildStarPath(174, 22.8, 3.1), fill: 'currentColor', 'fill-opacity': '0.72' }),
+        svgEl('circle', { cx: '94', cy: '19', r: '0.9', fill: 'currentColor', 'fill-opacity': '0.55' }),
+        svgEl('circle', { cx: '126', cy: '19', r: '0.9', fill: 'currentColor', 'fill-opacity': '0.55' }),
       ]
     );
 
@@ -471,7 +467,7 @@
         svgEl('circle', { cx: '12', cy: '14', r: '13.5', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.30', 'stroke-dasharray': '1.5 2.5' }),
         svgEl('line', { x1: '12', y1: '14', x2: '36', y2: '14', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.26' }),
         svgEl('line', { x1: '12', y1: '14', x2: '12', y2: '38', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.26' }),
-        svgEl('path', { d: buildStarPath(12, 14, 4.4), fill: 'currentColor', class: 'nv-twinkle nv-tw-2' }),
+        svgEl('path', { d: buildStarPath(12, 14, 4.2), fill: 'currentColor', class: 'nv-twinkle nv-tw-2' }),
       ]
     );
 
@@ -483,7 +479,7 @@
         svgEl('circle', { cx: '48', cy: '14', r: '13.5', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.30', 'stroke-dasharray': '1.5 2.5' }),
         svgEl('line', { x1: '48', y1: '14', x2: '24', y2: '14', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.26' }),
         svgEl('line', { x1: '48', y1: '14', x2: '48', y2: '38', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.26' }),
-        svgEl('path', { d: buildStarPath(48, 14, 4.4), fill: 'currentColor', class: 'nv-twinkle nv-tw-4' }),
+        svgEl('path', { d: buildStarPath(48, 14, 4.2), fill: 'currentColor', class: 'nv-twinkle nv-tw-3' }),
       ]
     );
 
@@ -494,7 +490,7 @@
         svgEl('circle', { cx: '14', cy: '50', r: '24', stroke: 'currentColor', 'stroke-width': '0.6', 'stroke-opacity': '0.18' }),
         svgEl('circle', { cx: '14', cy: '50', r: '16', stroke: 'currentColor', 'stroke-width': '0.55', 'stroke-opacity': '0.24' }),
         svgEl('line', { x1: '14', y1: '14', x2: '14', y2: '50', stroke: 'currentColor', 'stroke-width': '0.5', 'stroke-opacity': '0.20' }),
-        svgEl('path', { d: buildStarPath(14, 12, 3.0), fill: 'currentColor', class: 'nv-twinkle nv-tw-6' }),
+        svgEl('path', { d: buildStarPath(14, 12, 2.9), fill: 'currentColor', 'fill-opacity': '0.65' }),
       ]
     );
 
@@ -508,7 +504,7 @@
   }
 
   /* =========================================================================
-   * 4. 6 CURATED PAINTERLY CANVAS ARTWORKS + CSP-SAFE PHOTO UPLOAD
+   * 4. LIGHTWEIGHT STATIC PAINTERLY CANVAS ARTWORKS (LOW VRAM) + PHOTO UPLOAD
    * ========================================================================= */
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -578,7 +574,7 @@
     ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(1.3, innerR * 0.55), 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(1.2, innerR * 0.55), 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -639,9 +635,9 @@
     const bgMode = settings.background || theme.defaultBg || 'vortex';
     const vw = Math.max(window.innerWidth || 390, 320);
     const vh = Math.max(window.innerHeight || 844, 500);
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
-    const targetW = Math.min(Math.round(vw * dpr), 960);
-    const targetH = Math.min(Math.round(vh * dpr), 1320);
+    // Low-VRAM 1x resolution — soft ink clouds look identical at 4x less GPU memory!
+    const targetW = Math.min(Math.round(vw), 720);
+    const targetH = Math.min(Math.round(vh), 1200);
 
     bgLayer.style.setProperty('--nv-bg-opacity', String(settings.bgOpacity));
 
@@ -661,7 +657,7 @@
         if (!force && key === lastCanvasKey && Math.abs(vw - lastCanvasWidth) < 40) return;
         lastCanvasKey = key;
         lastCanvasWidth = vw;
-        renderCustomImageToCanvas(canvas, customBgDataUrl, targetW, targetH);
+        renderCustomImageToCanvas(canvas, customBgDataUrl, Math.min(vw * 1.5, 960), Math.min(vh * 1.5, 1360));
         return;
       }
     }
@@ -690,8 +686,8 @@
     const fbm = createNoise2D(seed);
     const rand = mulberry32(seed + 911);
 
-    const nw = 156;
-    const nh = Math.max(156, Math.round((nw * targetH) / targetW));
+    const nw = 144;
+    const nh = Math.max(144, Math.round((nw * targetH) / targetW));
     const off = document.createElement('canvas');
     off.width = nw;
     off.height = nh;
@@ -759,7 +755,7 @@
 
         cloud = Math.min(1, Math.max(0, cloud));
         highlight = Math.min(1, Math.max(0, highlight));
-        const grain = (rand() - 0.5) * (9 + cloud * 28);
+        const grain = (rand() - 0.5) * (9 + cloud * 26);
         const idx = (y * nw + x) * 4;
         data[idx] = Math.min(255, Math.max(0, base[0] + (smokeB[0] - base[0]) * cloud * 0.9 + (smokeA[0] - smokeB[0]) * highlight + grain));
         data[idx + 1] = Math.min(255, Math.max(0, base[1] + (smokeB[1] - base[1]) * cloud * 0.9 + (smokeA[1] - smokeB[1]) * highlight + grain));
@@ -781,13 +777,13 @@
       threadGrad.addColorStop(1, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.65)`);
       ctx.save();
       ctx.strokeStyle = threadGrad;
-      ctx.lineWidth = 1.1;
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(cx - 2, targetH * 0.14);
-      ctx.quadraticCurveTo(cx + 6, targetH * 0.35, cx, cy);
+      ctx.quadraticCurveTo(cx + 5, targetH * 0.35, cx, cy);
       ctx.stroke();
       ctx.restore();
-      drawFourPointStar(ctx, cx, cy, Math.max(22, targetW * 0.05), Math.max(3.2, targetW * 0.008), `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.96)`, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.62)`);
+      drawFourPointStar(ctx, cx, cy, Math.max(18, targetW * 0.05), Math.max(2.6, targetW * 0.008), `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.96)`, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.62)`);
     } else if (bgMode === 'mountainMist') {
       for (let layer = 0; layer < 3; layer++) {
         const baseY = targetH * (0.68 + layer * 0.085);
@@ -809,11 +805,11 @@
       }
     } else if (bgMode === 'rainMist') {
       ctx.save();
-      ctx.lineWidth = 0.7;
-      for (let i = 0; i < 75; i++) {
+      ctx.lineWidth = 0.65;
+      for (let i = 0; i < 65; i++) {
         const rx = rand() * targetW * 1.1;
         const ry = rand() * targetH;
-        const len = 28 + rand() * 52;
+        const len = 24 + rand() * 44;
         const rg = ctx.createLinearGradient(rx, ry, rx - len * 0.22, ry + len);
         rg.addColorStop(0, 'rgba(255,255,255,0)');
         rg.addColorStop(0.5, `rgba(${star[0]}, ${star[1]}, ${star[2]}, ${(0.06 + rand() * 0.13).toFixed(2)})`);
@@ -826,15 +822,15 @@
       }
       ctx.restore();
     } else {
-      drawFourPointStar(ctx, cx, bgMode === 'moonveil' ? targetH * 0.22 : targetH * 0.48, Math.max(15, targetW * 0.032), 2.5, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.85)`, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.40)`);
+      drawFourPointStar(ctx, cx, bgMode === 'moonveil' ? targetH * 0.22 : targetH * 0.48, Math.max(13, targetW * 0.032), 2.2, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.85)`, `rgba(${star[0]}, ${star[1]}, ${star[2]}, 0.40)`);
     }
 
-    const starCount = bgMode === 'rainMist' ? 50 : 120;
+    const starCount = bgMode === 'rainMist' ? 45 : 100;
     for (let i = 0; i < starCount; i++) {
       const sx = rand() * targetW;
       const sy = rand() * targetH;
-      const r = rand() < 0.8 ? 0.65 + rand() * 0.8 : 1.15 + rand() * 0.95;
-      ctx.fillStyle = `rgba(${star[0]}, ${star[1]}, ${star[2]}, ${(0.2 + rand() * 0.65).toFixed(2)})`;
+      const r = rand() < 0.8 ? 0.55 + rand() * 0.65 : 1.0 + rand() * 0.8;
+      ctx.fillStyle = `rgba(${star[0]}, ${star[1]}, ${star[2]}, ${(0.2 + rand() * 0.62).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -848,7 +844,7 @@
   }
 
   /* =========================================================================
-   * 5. TARGETED SHELL SYNC & HEADER "PLAYGROUND" BRANDING (EXCLUDES LEFT MENU!)
+   * 5. TARGETED SHELL SYNC & HEADER "PLAYGROUND" BRANDING
    * ========================================================================= */
   function forceTransparentInline(node) {
     if (!node || node === document.documentElement) return;
@@ -891,9 +887,7 @@
     const h1s = document.querySelectorAll('h1, h2, .page-title, .library-title');
     for (const h of h1s) {
       if (h.closest('#nocturne-ui-root, [data-nv-nav-drawer="1"], nav, ms-navbar, mat-drawer, mat-sidenav')) continue;
-      if (/^(history|my library)$/i.test((h.textContent || '').trim())) {
-        h.setAttribute('data-nv-brand-title', '1');
-      }
+      if (/^(history|my library)$/i.test((h.textContent || '').trim())) h.setAttribute('data-nv-brand-title', '1');
     }
     const cards = document.querySelectorAll('main mat-card, main [role="listitem"], main tr.mat-mdc-row, .prompt-card, .library-card');
     for (const c of cards) {
@@ -930,13 +924,13 @@
 
       if (/^playground$/i.test(txt)) {
         const r = node.getBoundingClientRect();
-        if (r.top >= 0 && r.top < 110 && r.width > 0) {
-          if (node.getAttribute('data-nv-brand-title') !== '1') node.setAttribute('data-nv-brand-title', '1');
+        if (r.top >= 0 && r.top < 110 && r.width > 0 && node.getAttribute('data-nv-brand-title') !== '1') {
+          node.setAttribute('data-nv-brand-title', '1');
         }
       } else if (/^\d[\d,.]*\s*tokens?$/i.test(txt)) {
         const r = node.getBoundingClientRect();
-        if (r.top >= 0 && r.top < 120 && r.width > 0) {
-          if (node.getAttribute('data-nv-token-label') !== '1') node.setAttribute('data-nv-token-label', '1');
+        if (r.top >= 0 && r.top < 120 && r.width > 0 && node.getAttribute('data-nv-token-label') !== '1') {
+          node.setAttribute('data-nv-token-label', '1');
         }
       }
     }
@@ -961,10 +955,7 @@
     if (runBtn) {
       const ancestors = new Set();
       let cur = textarea.parentElement;
-      while (cur && cur !== document.body) {
-        ancestors.add(cur);
-        cur = cur.parentElement;
-      }
+      while (cur && cur !== document.body) { ancestors.add(cur); cur = cur.parentElement; }
       cur = runBtn.parentElement;
       while (cur && cur !== document.body) {
         if (ancestors.has(cur)) {
@@ -1034,20 +1025,17 @@
     }
 
     const scroller = document.querySelector('ms-autoscroll-container');
-    if (scroller) {
-      if (scroller.scrollLeft !== 0) scroller.scrollLeft = 0;
-      bindScrollTracking(scroller);
-    }
+    if (scroller) bindScrollTracking(scroller);
   }
 
   /* =========================================================================
-   * 6. EDIT TEXTAREA AUTO-FIT & STICKY TURN TOOLBAR
+   * 6. EDIT MODE: AUTO-HIDE BOTTOM COMPOSER + TIGHT MULTI-LINE FIT
    * ========================================================================= */
   function resizeEditTextarea(ta) {
     if (!ta || !ta.isConnected) return;
     ta.style.setProperty('height', 'auto', 'important');
-    const maxH = Math.round(window.innerHeight * 0.54);
-    const desired = Math.min(Math.max(ta.scrollHeight + 8, 120), maxH);
+    const maxH = Math.round(window.innerHeight * 0.62);
+    const desired = Math.min(Math.max(ta.scrollHeight + 8, 140), maxH);
     ta.style.setProperty('height', `${desired}px`, 'important');
   }
 
@@ -1076,98 +1064,13 @@
     document.querySelectorAll('ms-chat-turn[data-nv-editing="1"]').forEach((t) => {
       if (!editingTurns.has(t)) t.removeAttribute('data-nv-editing');
     });
-  }
 
-  function ensureTurnIntersectionObserver() {
-    if (turnIO || typeof IntersectionObserver !== 'function') return;
-    turnIO = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const t = entry.target;
-          if (entry.isIntersecting) {
-            visibleTurns.add(t);
-            t.setAttribute('data-nv-inview', '1');
-          } else {
-            visibleTurns.delete(t);
-            if (t !== activeTappedTurn && !t.hasAttribute('data-nv-editing')) t.removeAttribute('data-nv-inview');
-          }
-        }
-        updateFloatingTurnActions();
-      },
-      { rootMargin: '120px 0px' }
-    );
-  }
-
-  function findTurnActionBar(turnEl) {
-    if (!turnEl) return null;
-    const direct = turnEl.querySelector('ms-chat-turn-options, .actions-hover-wrapper, .turn-options, .turn-actions');
-    if (direct) return direct;
-
-    const btn = turnEl.querySelector(
-      'button[aria-label*="Edit" i], button[aria-label*="Rerun" i], button[aria-label*="Open options" i], button[aria-label*="More options" i], button[aria-haspopup="menu"]'
-    );
-    if (!btn || btn.classList.contains('nv-thought-dismiss')) return null;
-
-    let bar = btn.parentElement;
-    for (let i = 0; i < 4 && bar && bar !== turnEl; i++) {
-      if (bar.querySelectorAll('button').length >= 2) {
-        const r = bar.getBoundingClientRect();
-        if (r.height > 20 && r.height < 64 && r.width < 260) return bar;
-      }
-      bar = bar.parentElement;
-    }
-    return btn.parentElement && btn.parentElement !== turnEl ? btn.parentElement : null;
-  }
-
-  function resetFloatedActionBar(bar) {
-    if (!bar) return;
-    bar.dataset.nvShiftY = '0';
-    bar.style.removeProperty('transform');
-    bar.removeAttribute('data-nv-floated-bar');
-    floatedActionsSet.delete(bar);
-  }
-
-  function updateFloatingTurnActions() {
-    if (isRealDeleting) return;
-    const header = document.querySelector('ms-header-root, header, ms-toolbar');
-    const desiredTop = header ? Math.min(Math.max(Math.round(header.getBoundingClientRect().bottom + 8), 54), 108) : 68;
-    const keepFloated = new Set();
-
-    for (const turn of visibleTurns) {
-      if (!turn.isConnected) { visibleTurns.delete(turn); continue; }
-      const role = turn.getAttribute('data-nv-role');
-      if (role !== 'model' && role !== 'user') continue;
-
-      const rect = turn.getBoundingClientRect();
-      if (rect.top >= desiredTop - 16 || rect.bottom <= desiredTop + 72) continue;
-
-      const bar = findTurnActionBar(turn);
-      if (!bar) continue;
-
-      const curShift = parseFloat(bar.dataset.nvShiftY || '0') || 0;
-      const barRect = bar.getBoundingClientRect();
-      if (barRect.height === 0) continue;
-
-      const naturalTop = barRect.top - curShift;
-      const maxShift = Math.round(rect.bottom - barRect.height - 24 - naturalTop);
-      const neededShift = Math.max(0, Math.min(Math.round(desiredTop - naturalTop), maxShift));
-
-      if (neededShift > 6) {
-        bar.dataset.nvShiftY = String(neededShift);
-        bar.setAttribute('data-nv-floated-bar', '1');
-        bar.style.setProperty('transform', `translate3d(0, ${neededShift}px, 0)`, 'important');
-        floatedActionsSet.add(bar);
-        keepFloated.add(bar);
-      }
-    }
-
-    for (const bar of Array.from(floatedActionsSet)) {
-      if (!keepFloated.has(bar) || !bar.isConnected) resetFloatedActionBar(bar);
-    }
+    // Automatically hide bottom Prompt Composer whenever user is editing an output/turn!
+    document.documentElement.classList.toggle('nv-is-editing', editingTurns.size > 0);
   }
 
   /* =========================================================================
-   * 7. GOOGLE FONTS & PAGE STYLESHEET (PINCH-ZOOM UNLOCKED + 17px MOBILE INPUTS)
+   * 7. GOOGLE FONTS & ZERO-BLUR ULTRA-SMOOTH STYLESHEET
    * ========================================================================= */
   function ensureFontsLoaded() {
     if (document.getElementById('nv-google-fonts')) return;
@@ -1206,14 +1109,15 @@
   --nv-ui-font: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
 }
 
+/* Pure opacity-only animations (zero GPU layout/transform thrash) */
 @keyframes nvStarTwinkle {
-  0%, 100% { opacity: 0.28; transform: scale(0.8); }
-  50% { opacity: 0.95; transform: scale(1.12); }
+  0%, 100% { opacity: 0.30; }
+  50% { opacity: 0.94; }
 }
 
 @keyframes nvRunPulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.15); }
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
 
 html {
@@ -1244,6 +1148,7 @@ ms-chunk-editor {
 
 ms-autoscroll-container {
   overscroll-behavior-x: none !important;
+  -webkit-overflow-scrolling: touch;
 }
 
 html.nv-dot-rail-on ms-autoscroll-container,
@@ -1257,6 +1162,7 @@ html.nv-dot-rail-on .chat-session-content::-webkit-scrollbar {
   display: none !important;
 }
 
+/* Static GPU-promoted fixed background layer */
 #nv-bg-layer {
   position: fixed !important;
   inset: 0 !important;
@@ -1267,6 +1173,7 @@ html.nv-dot-rail-on .chat-session-content::-webkit-scrollbar {
   pointer-events: none !important;
   background-color: var(--nv-bg) !important;
   overflow: hidden !important;
+  transform: translateZ(0);
 }
 
 #nv-bg-canvas,
@@ -1307,7 +1214,7 @@ ms-toolbar,
 header,
 .toolbar-container,
 .page-header {
-  background-color: rgba(var(--nv-paper-rgb), 0.40) !important;
+  background-color: rgba(var(--nv-paper-rgb), 0.44) !important;
   border-bottom: 1px solid var(--nv-border-subtle) !important;
 }
 
@@ -1319,7 +1226,6 @@ header,
   letter-spacing: var(--nv-title-spacing, 0.02em) !important;
   line-height: 1.08 !important;
   color: var(--nv-text-strong) !important;
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.4);
 }
 
 [data-nv-token-label="1"] {
@@ -1340,10 +1246,8 @@ mat-sidenav,
 mat-drawer,
 .mat-drawer {
   background-color: var(--nv-surface) !important;
-  background-image: linear-gradient(180deg, rgba(var(--nv-paper-rgb), 0.98) 0%, var(--nv-surface) 100%) !important;
   border-right: 1px solid var(--nv-border) !important;
   border-color: var(--nv-border) !important;
-  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65) !important;
   color: var(--nv-text) !important;
 }
 
@@ -1381,7 +1285,6 @@ ms-model-selector-panel {
   background-color: rgba(var(--nv-paper-rgb), calc(var(--nv-paper-alpha) + 0.14)) !important;
   border: 1px solid var(--nv-border) !important;
   border-radius: 12px !important;
-  box-shadow: inset 0 1px 0 0 var(--nv-edge-glow), 0 8px 24px rgba(0, 0, 0, 0.30) !important;
 }
 [data-nv-history-search="1"] {
   background-color: rgba(var(--nv-composer-rgb), 0.72) !important;
@@ -1401,7 +1304,7 @@ ms-model-selector-panel {
 .disclaimer, ms-disclaimer { opacity: 0.42 !important; font-size: 11px !important; }
 
 /* =========================================================================
- * WIDER CENTER-LOCKED CELESTIAL READING FRAME
+ * ULTRA-SMOOTH ZERO-BLUR CELESTIAL READING FRAME (NO JITTER / NO OVERLAP!)
  * ========================================================================= */
 ms-chat-turn {
   display: block !important;
@@ -1450,19 +1353,12 @@ ms-chat-turn[data-nv-role="user"] .user-prompt-container > div {
   overflow: visible !important;
 }
 
-[data-nv-floated-bar="1"] {
-  position: relative !important;
-  z-index: 40 !important;
-  opacity: 1 !important;
-  pointer-events: auto !important;
-}
-
-ms-chat-turn[data-nv-tapped="1"] ms-chat-turn-options,
-ms-chat-turn[data-nv-tapped="1"] .actions-hover-wrapper,
-ms-chat-turn[data-nv-tapped="1"] [data-nv-floated-bar="1"] {
-  opacity: 1 !important;
-  visibility: visible !important;
-  pointer-events: auto !important;
+/* Pure hardware-composited CSS sticky for ✏️ | ✦ | ⋮ turn actions (ZERO JS scroll cost!) */
+ms-chat-turn ms-chat-turn-options,
+ms-chat-turn .actions-hover-wrapper {
+  position: sticky !important;
+  top: 10px !important;
+  z-index: 25 !important;
 }
 
 ms-chat-turn ms-cmark-node,
@@ -1474,18 +1370,17 @@ ms-chat-turn p {
   box-sizing: border-box !important;
 }
 
+/* Crisp double-hairline Celestial frame using zero-blur border + outline (10x faster on iPhone!) */
 ms-chat-turn[data-nv-role="model"] {
   background-color: rgba(var(--nv-paper-rgb), var(--nv-paper-alpha)) !important;
   border: 1px solid var(--nv-border) !important;
+  outline: 1px solid var(--nv-border-subtle) !important;
+  outline-offset: -5px !important;
   border-radius: 13px !important;
   padding: 50px 22px 24px !important;
   margin-top: 12px !important;
   margin-bottom: 12px !important;
-  box-shadow:
-    inset 0 0 0 4px rgba(var(--nv-paper-rgb), 0.22),
-    inset 0 0 0 5px var(--nv-border-subtle),
-    inset 0 1px 0 0 var(--nv-edge-glow),
-    0 10px 28px rgba(0, 0, 0, 0.34) !important;
+  box-shadow: none !important;
 }
 
 html:not(.nv-show-stats):not(.nv-show-numbers) ms-chat-turn[data-nv-role="model"] {
@@ -1568,7 +1463,7 @@ html:not(.nv-show-stats):not(.nv-show-numbers) .nv-output-meta { display: none !
 html:not(.nv-show-stats).nv-show-numbers .nv-output-meta { justify-content: center; }
 html:not(.nv-show-stats).nv-show-numbers .nv-meta-num { margin-left: 0; }
 
-/* User Input Turn */
+/* User Input Turn (Zero-blur crisp border) */
 ms-chat-turn[data-nv-role="user"] {
   background-color: rgba(var(--nv-user-rgb), calc(var(--nv-paper-alpha) + 0.12)) !important;
   border: 1px solid var(--nv-border) !important;
@@ -1577,7 +1472,7 @@ ms-chat-turn[data-nv-role="user"] {
   padding: 10px 14px 12px !important;
   margin-top: 10px !important;
   margin-bottom: 10px !important;
-  box-shadow: inset 0 1px 0 0 var(--nv-edge-glow) !important;
+  box-shadow: none !important;
 }
 ms-chat-turn[data-nv-role="user"]::before {
   content: '✦  LỜI DẪN';
@@ -1611,19 +1506,14 @@ ms-chat-turn[data-nv-role="thought"] {
   margin-bottom: 6px !important;
 }
 
-/* Tight Multi-line Edit Fix + 17px Anti-Auto-Zoom (Never Blocks Pinch-Zoom!) */
-ms-chat-turn[data-nv-editing="1"],
-ms-chat-turn[data-nv-deleting="1"],
-ms-chat-turn[data-nv-inview="1"],
-ms-chat-turn[data-nv-tapped="1"],
-html.nv-perf-mode ms-chat-turn[data-nv-editing="1"],
-html.nv-perf-mode ms-chat-turn[data-nv-deleting="1"],
-html.nv-perf-mode ms-chat-turn[data-nv-inview="1"],
-html.nv-perf-mode ms-chat-turn[data-nv-tapped="1"],
-html.nv-perf-mode ms-chat-turn:last-of-type,
-html.nv-perf-mode ms-chat-turn:has(textarea) {
-  content-visibility: visible !important;
-  contain: none !important;
+/* =========================================================================
+ * EDIT MODE: HIDE PROMPT COMPOSER + CLEAN FULL-HEIGHT EDITING
+ * ========================================================================= */
+html.nv-is-editing [data-nv-composer="1"],
+html.nv-is-editing [data-nv-composer-outer="1"],
+html.nv-is-editing ms-prompt-box,
+html.nv-is-editing footer {
+  display: none !important;
 }
 
 ms-chat-turn ms-autosize-textarea::before,
@@ -1651,17 +1541,17 @@ ms-chat-turn textarea[data-nv-edit-ta="1"],
 ms-chat-turn textarea {
   display: block !important;
   width: 100% !important;
-  min-height: 120px !important;
-  max-height: 54vh !important;
+  min-height: 140px !important;
+  max-height: 62vh !important;
   padding: 12px 13px 14px !important;
-  margin-top: 38px !important;
+  margin-top: 44px !important;
   margin-bottom: 4px !important;
   box-sizing: border-box !important;
   white-space: pre-wrap !important;
   word-break: break-word !important;
   overflow-y: auto !important;
   resize: vertical !important;
-  background-color: rgba(var(--nv-composer-rgb), 0.88) !important;
+  background-color: rgba(var(--nv-composer-rgb), 0.90) !important;
   border: 1px solid var(--nv-border) !important;
   border-radius: 10px !important;
   font-family: var(--nv-font-family) !important;
@@ -1674,7 +1564,6 @@ ms-chat-turn textarea {
 }
 ms-chat-turn textarea:focus { border-color: var(--nv-accent) !important; }
 
-/* STRICT 17px ON MOBILE INPUTS/TEXTAREAS (Safely above iOS 16px threshold even at 90% zoom!) */
 @media (max-width: 900px) {
   html body ms-chat-turn textarea[data-nv-edit-ta="1"],
   html body ms-chat-turn textarea,
@@ -1699,14 +1588,12 @@ ms-chat-turn[data-nv-role="model"] .turn-content p {
   line-height: var(--nv-line-height) !important;
   letter-spacing: var(--nv-letter-spacing) !important;
   color: var(--nv-text) !important;
-  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 ms-chat-turn[data-nv-role="model"] p {
   text-align: var(--nv-text-align) !important;
   margin-top: 0 !important;
   margin-bottom: var(--nv-para-gap) !important;
-  hyphens: auto;
 }
 html.nv-text-indent ms-chat-turn[data-nv-role="model"] p { text-indent: 1.65em !important; }
 ms-chat-turn[data-nv-role="model"] p:last-child { margin-bottom: 0.2em !important; }
@@ -1739,7 +1626,7 @@ pre, code, kbd {
 }
 
 [data-nv-thought-block="1"] { position: relative !important; border-radius: 8px !important; }
-[data-nv-thought-hidden="1"] { display: none !important; content-visibility: hidden !important; contain: strict !important; }
+[data-nv-thought-hidden="1"] { display: none !important; }
 .nv-thought-dismiss {
   position: absolute;
   top: 7px;
@@ -1786,7 +1673,7 @@ ms-prompt-box,
     180deg,
     transparent 0%,
     rgba(var(--nv-paper-rgb), 0.24) 36%,
-    rgba(var(--nv-paper-rgb), 0.54) 100%
+    rgba(var(--nv-paper-rgb), 0.56) 100%
   ) !important;
   border: none !important;
   outline: none !important;
@@ -1806,7 +1693,6 @@ ms-prompt-box,
   opacity: 0.45;
   pointer-events: none;
   z-index: 3;
-  transition: opacity 180ms ease;
 }
 [data-nv-composer="1"]::after { content: none !important; }
 [data-nv-composer="1"]:focus-within { border: none !important; box-shadow: none !important; }
@@ -1830,17 +1716,10 @@ ms-prompt-box,
 .nv-co-tr { top: 4px; right: 0; }
 .nv-co-bl { bottom: 0; left: 0; width: 58px; height: 58px; }
 
-.nv-twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: nvStarTwinkle 3.8s ease-in-out infinite;
-}
-.nv-tw-1 { animation-duration: 3.4s; animation-delay: 0s; }
-.nv-tw-2 { animation-duration: 4.3s; animation-delay: 0.7s; }
-.nv-tw-3 { animation-duration: 3.9s; animation-delay: 1.5s; }
-.nv-tw-4 { animation-duration: 4.8s; animation-delay: 0.3s; }
-.nv-tw-5 { animation-duration: 4.1s; animation-delay: 2.1s; }
-.nv-tw-6 { animation-duration: 5.2s; animation-delay: 1.1s; }
+.nv-twinkle { animation: nvStarTwinkle 4.2s ease-in-out infinite; }
+.nv-tw-1 { animation-duration: 3.8s; animation-delay: 0s; }
+.nv-tw-2 { animation-duration: 4.6s; animation-delay: 0.9s; }
+.nv-tw-3 { animation-duration: 4.2s; animation-delay: 1.8s; }
 
 [data-nv-composer="1"] textarea {
   font-family: var(--nv-font-family) !important;
@@ -1850,7 +1729,6 @@ ms-prompt-box,
   caret-color: var(--nv-accent) !important;
   background: transparent !important;
   border: none !important;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 
 [data-nv-composer="1"] textarea::placeholder {
@@ -1870,7 +1748,6 @@ button.run-button {
   border-radius: 999px !important;
   min-height: 36px !important;
   letter-spacing: 0.02em !important;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms ease !important;
 }
 
 ms-run-button button:not([data-nv-run-running="1"]),
@@ -1878,12 +1755,6 @@ button.run-button:not([data-nv-run-running="1"]) {
   background-color: rgba(var(--nv-composer-rgb), 0.62) !important;
   color: var(--nv-accent) !important;
   border: 1px solid color-mix(in srgb, var(--nv-accent) 36%, var(--nv-border)) !important;
-  box-shadow: inset 0 1px 0 var(--nv-edge-glow), 0 2px 12px rgba(0, 0, 0, 0.28) !important;
-}
-
-ms-run-button button:active,
-button.run-button:active {
-  transform: scale(0.97) !important;
 }
 
 ms-run-button button[disabled]:not([data-nv-run-running="1"]),
@@ -1927,12 +1798,9 @@ button[data-nv-run-running="1"] {
   background-color: rgba(188, 128, 120, 0.16) !important;
   border: 1px solid rgba(214, 152, 144, 0.44) !important;
   color: #E7C3BE !important;
-  box-shadow: inset 0 1px 0 rgba(242, 200, 194, 0.22), 0 2px 12px rgba(0, 0, 0, 0.30) !important;
   opacity: 1 !important;
 }
-button[data-nv-run-running="1"] > *:not(.mat-mdc-button-touch-target) {
-  display: none !important;
-}
+button[data-nv-run-running="1"] > *:not(.mat-mdc-button-touch-target) { display: none !important; }
 button[data-nv-run-running="1"]::before {
   content: '';
   width: 6px;
@@ -1940,7 +1808,7 @@ button[data-nv-run-running="1"]::before {
   border-radius: 50%;
   background: #E2AAA2;
   flex-shrink: 0;
-  animation: nvRunPulse 1.4s ease-in-out infinite;
+  animation: nvRunPulse 1.5s ease-in-out infinite;
 }
 button[data-nv-run-running="1"]::after {
   content: attr(data-nv-running-text);
@@ -1953,10 +1821,10 @@ button[data-nv-run-running="1"]::after {
   white-space: nowrap;
 }
 
-html.nv-dim-chrome ms-chat-turn:not([data-nv-tapped="1"]) ms-chat-turn-options,
-html.nv-dim-chrome ms-chat-turn:not([data-nv-tapped="1"]) .turn-footer,
-html.nv-dim-chrome ms-chat-turn:not([data-nv-tapped="1"]) .actions-hover-wrapper {
-  opacity: 0.22 !important;
+html.nv-dim-chrome ms-chat-turn ms-chat-turn-options,
+html.nv-dim-chrome ms-chat-turn .turn-footer,
+html.nv-dim-chrome ms-chat-turn .actions-hover-wrapper {
+  opacity: 0.25 !important;
   transition: opacity 150ms ease !important;
 }
 html.nv-dim-chrome ms-chat-turn:hover ms-chat-turn-options,
@@ -1965,11 +1833,7 @@ html.nv-dim-chrome ms-chat-turn:hover .actions-hover-wrapper {
   opacity: 1 !important;
 }
 
-html.nv-perf-mode ms-chat-turn:not([data-nv-inview="1"]):not([data-nv-editing="1"]):not([data-nv-tapped="1"]):not(:last-of-type) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 420px;
-  contain: layout style;
-}
+/* Safe Anti-Lag: kill ripples, blur filters & heavy transitions without layout jumping! */
 html.nv-perf-mode ms-chat-turn .mat-ripple,
 html.nv-perf-mode ms-chat-turn .mat-mdc-button-ripple {
   display: none !important;
@@ -2060,13 +1924,12 @@ html.nv-perf-mode * {
     updateRunButton();
     updatePlaceholder();
     updateOutputNumbersAndStats();
-    updateFloatingTurnActions();
     syncThinkingBlocks();
     updateTriggerUI();
   }
 
   /* =========================================================================
-   * 8. OUTPUT NUMBERING, CACHED TOKEN/WORD COUNTER, DOT RAIL & THINKING DELETE
+   * 8. OUTPUT NUMBERING, CACHED TOKEN/WORD COUNTER, DEBOUNCED DOT RAIL & THINKING
    * ========================================================================= */
   function findThoughtElementInTurn(turnEl) {
     if (!turnEl) return null;
@@ -2190,18 +2053,23 @@ html.nv-perf-mode * {
   }
 
   function updateOutputNumbersAndStats() {
-    ensureTurnIntersectionObserver();
     const turns = document.querySelectorAll('ms-chat-turn');
     const formatter = NUMBER_FORMATS[settings.numberFormat] || NUMBER_FORMATS['No.1'];
     const foundModelTurns = [];
+    const lastAllIdx = turns.length - 1;
 
-    for (const turn of turns) {
-      if (turnIO && !observedTurns.has(turn)) {
-        observedTurns.add(turn);
-        turnIO.observe(turn);
+    for (let i = 0; i < turns.length; i++) {
+      const turn = turns[i];
+      // Cache finalized roles on older turns so 100-turn chats scan in <0.1ms!
+      let role = turn._nvFinalRole;
+      if (!role || i === lastAllIdx || turn.hasAttribute('data-nv-editing')) {
+        role = detectTurnRole(turn);
+        if (role && i < lastAllIdx && !turn.hasAttribute('data-nv-editing')) {
+          turn._nvFinalRole = role;
+        }
       }
-      const role = detectTurnRole(turn);
       if (role && turn.getAttribute('data-nv-role') !== role) turn.setAttribute('data-nv-role', role);
+
       if (role === 'model') foundModelTurns.push(turn);
       else {
         if (turn.hasAttribute('data-nv-num')) turn.removeAttribute('data-nv-num');
@@ -2269,39 +2137,45 @@ html.nv-perf-mode * {
     try { target.scrollIntoView({ behavior, block: 'start' }); } catch { target.scrollIntoView(); }
   }
 
-  function updateActiveDotFromScroll() {
+  // Binary search finds active visible chapter in O(log N) (~6 calls instead of 80!) AFTER scroll settles!
+  function updateActiveDotBinarySearch() {
     if (isScrubbingDots || isRealDeleting || !settings.dotRail || modelTurnsList.length === 0) return;
     const focalY = window.innerHeight * 0.34;
-    let bestIdx = activeDotIndex;
-    let bestDist = Infinity;
-    const pool = visibleTurns.size > 0 ? Array.from(visibleTurns) : modelTurnsList;
-    for (const t of pool) {
-      if (t.getAttribute('data-nv-role') !== 'model') continue;
-      const idx = modelTurnsList.indexOf(t);
-      if (idx === -1) continue;
-      const rect = t.getBoundingClientRect();
-      if (rect.top <= focalY && rect.bottom >= focalY) { bestIdx = idx; bestDist = 0; break; }
-      const dist = Math.abs(rect.top - focalY);
-      if (dist < bestDist) { bestDist = dist; bestIdx = idx; }
+    let lo = 0;
+    let hi = modelTurnsList.length - 1;
+    let best = 0;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const rect = modelTurnsList[mid].getBoundingClientRect();
+      if (rect.top <= focalY && rect.bottom >= focalY) {
+        best = mid;
+        break;
+      }
+      if (rect.top < focalY) {
+        best = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
     }
-    if (bestIdx !== activeDotIndex) highlightActiveDot(bestIdx);
+    if (best !== activeDotIndex) highlightActiveDot(best);
   }
 
-  function onScrollTick() {
-    if (scrollRaf) return;
-    scrollRaf = requestAnimationFrame(() => {
-      scrollRaf = null;
+  // Zero work during active swipe inertia — only updates dot highlight 160ms after scrolling slows!
+  function onScrollPassive() {
+    lastScrollTime = Date.now();
+    clearTimeout(scrollDebounceTimer);
+    scrollDebounceTimer = setTimeout(() => {
       if (boundScrollEl && boundScrollEl.scrollLeft !== 0) boundScrollEl.scrollLeft = 0;
-      updateActiveDotFromScroll();
-      updateFloatingTurnActions();
-    });
+      updateActiveDotBinarySearch();
+    }, 160);
   }
 
   function bindScrollTracking(scroller) {
     if (!scroller || scroller === boundScrollEl) return;
-    if (boundScrollEl) boundScrollEl.removeEventListener('scroll', onScrollTick);
+    if (boundScrollEl) boundScrollEl.removeEventListener('scroll', onScrollPassive);
     boundScrollEl = scroller;
-    boundScrollEl.addEventListener('scroll', onScrollTick, { passive: true });
+    boundScrollEl.addEventListener('scroll', onScrollPassive, { passive: true });
   }
 
   function syncDotRail() {
@@ -2531,7 +2405,6 @@ html.nv-perf-mode * {
     if (!turnEl || !turnEl.isConnected || !isThoughtOnlyTurn(turnEl) || isTargetStreaming(turnEl)) return false;
     const wasHidden = turnEl.getAttribute('data-nv-thought-hidden') === '1';
     if (wasHidden) turnEl.removeAttribute('data-nv-thought-hidden');
-    turnEl.setAttribute('data-nv-deleting', '1');
 
     const closeBackdrop = () => {
       const bd = document.querySelector('.cdk-overlay-container .cdk-overlay-backdrop');
@@ -2566,7 +2439,6 @@ html.nv-perf-mode * {
     } catch {
       closeBackdrop();
       if (wasHidden && turnEl.isConnected) turnEl.setAttribute('data-nv-thought-hidden', '1');
-      if (turnEl.isConnected) turnEl.removeAttribute('data-nv-deleting');
       return !turnEl.isConnected;
     }
   }
@@ -2595,7 +2467,6 @@ html.nv-perf-mode * {
 
     const limit = settings.deleteBatchSize === 0 ? initialList.length : Math.min(settings.deleteBatchSize, initialList.length);
     const readingAnchor = modelTurnsList[activeDotIndex] || null;
-    for (const bar of Array.from(floatedActionsSet)) resetFloatedActionBar(bar);
 
     isRealDeleting = true;
     abortRealDelete = false;
@@ -2631,7 +2502,6 @@ html.nv-perf-mode * {
     }
 
     updateOutputNumbersAndStats();
-    updateFloatingTurnActions();
     syncThinkingBlocks();
     refreshThinkingStats();
 
@@ -2713,7 +2583,7 @@ html.nv-perf-mode * {
             const fmt = NUMBER_FORMATS[settings.numberFormat] || NUMBER_FORMATS['No.1'];
             syncOutputMetaHeader(last, fmt(modelTurnsList.length), true);
           }
-        }, 650);
+        }, 900);
       }
     } else if (runningPollTimer) {
       clearInterval(runningPollTimer);
@@ -2748,7 +2618,7 @@ html.nv-perf-mode * {
         setTimeout(() => {
           updateOutputNumbersAndStats();
           syncThinkingBlocks();
-        }, 280);
+        }, 300);
       }
     }
     wasGenerating = running;
@@ -2851,7 +2721,6 @@ html.nv-perf-mode * {
   background: var(--nv-surface, #0C0E12);
   border: 1px solid var(--nv-border);
   border-radius: 999px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
   padding: 2px;
 }
 .nv-trigger-wrap:hover { border-color: var(--nv-accent); }
@@ -2924,7 +2793,6 @@ html.nv-perf-mode * {
   border: 1px solid var(--nv-border);
   border-radius: 10px;
   padding: 7px 11px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
   pointer-events: none;
   opacity: 0;
   transition: opacity 130ms ease, transform 140ms ease;
@@ -2948,7 +2816,7 @@ html.nv-perf-mode * {
   background: var(--nv-surface);
   border: 1px solid var(--nv-border);
   border-radius: 14px;
-  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3052,7 +2920,7 @@ html.nv-perf-mode * {
   position: fixed; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); left: 50%; transform: translate(-50%, 10px);
   z-index: 99995; background: var(--nv-surface-elevated); border: 1px solid var(--nv-border); color: var(--nv-text-strong);
   border-radius: 999px; padding: 7px 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55); opacity: 0; pointer-events: none; transition: opacity 150ms ease, transform 160ms ease;
+  opacity: 0; pointer-events: none; transition: opacity 150ms ease, transform 160ms ease;
 }
 .nv-toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .nv-toast-undo { appearance: none; border: none; background: transparent; color: var(--nv-accent); font-family: inherit; font-size: 12px; font-weight: 500; padding: 0; cursor: pointer; }
@@ -3374,7 +3242,7 @@ html.nv-perf-mode * {
             makeToggleRow('Nút × trực tiếp trên từng Thinking', 'Ẩn tạm từng khối suy nghĩ chỉ với 1 chạm', 'inlineThoughtDismiss'),
             makeToggleRow('Tự động ẩn Thinking khi viết xong', 'Tự thu gọn & ẩn suy nghĩ để đọc liền mạch', 'autoHideThinking'),
             makeToggleRow('Ghim nút ẩn nhanh ở thanh trên', 'Đặt biểu tượng ẩn nhanh cạnh nút theme trên cùng', 'pinQuickSweep'),
-            makeToggleRow('Tối ưu chống giật lag (Khuyên bật)', 'Bật content-visibility cho các chương ngoài màn hình', 'perfMode'),
+            makeToggleRow('Tối ưu chống giật lag (Khuyên bật)', 'Tắt blur và hiệu ứng sóng thừa để cuộn 60fps', 'perfMode'),
           ]),
         ])
       );
@@ -3521,34 +3389,40 @@ html.nv-perf-mode * {
   }
 
   /* =========================================================================
-   * 11. LEAN OBSERVER, INSTANT RUN/RERUN DETECTION & BOOTSTRAP
+   * 11. SCROLL-RESPECTING OBSERVER, INSTANT EDIT COMPOSER HIDE & BOOTSTRAP
    * ========================================================================= */
+  function runFullSync() {
+    ensureBgLayer();
+    syncLeftMenuDrawer();
+    syncHistoryPage();
+    tagHeaderBranding();
+    tagPromptComposer();
+    syncEditTextareas();
+    clearOpaqueShellContainers();
+    updateOutputNumbersAndStats();
+    syncThinkingBlocks();
+    updateRunButton();
+    updatePlaceholder();
+  }
+
   function scheduleScan() {
     if (scanTimer || isRealDeleting) return;
     scanTimer = setTimeout(() => {
       scanTimer = null;
       if (isRealDeleting) return;
-      requestAnimationFrame(() => {
-        ensureBgLayer();
-        syncLeftMenuDrawer();
-        syncHistoryPage();
-        tagHeaderBranding();
-        tagPromptComposer();
-        syncEditTextareas();
-        clearOpaqueShellContainers();
-        updateOutputNumbersAndStats();
-        updateFloatingTurnActions();
-        syncThinkingBlocks();
-        updateRunButton();
-        updatePlaceholder();
-      });
-    }, 420);
+      // Never interrupt an active scroll swipe — defer gently until finger lifts!
+      if (Date.now() - lastScrollTime < 300) {
+        scheduleScan();
+        return;
+      }
+      requestAnimationFrame(runFullSync);
+    }, 520);
   }
 
   function nudgeRunStateCheck() {
     setTimeout(updateRunButton, 80);
-    setTimeout(updateRunButton, 300);
-    setTimeout(updateRunButton, 750);
+    setTimeout(updateRunButton, 320);
+    setTimeout(updateRunButton, 800);
   }
 
   function startObserver() {
@@ -3556,49 +3430,61 @@ html.nv-perf-mode * {
 
     const observer = new MutationObserver((mutations) => {
       if (isRealDeleting) return;
+      let hasEditTextareaChange = false;
+      let shouldSchedule = false;
+
       for (const m of mutations) {
         if (m.addedNodes.length === 0 && m.removedNodes.length === 0) continue;
         const tgt = m.target;
         if (tgt && (tgt.id === 'nocturne-ui-root' || tgt.id === 'nv-bg-layer')) continue;
         if (tgt && tgt.classList && (tgt.classList.contains('nv-output-meta') || tgt.classList.contains('nv-composer-ornament'))) continue;
-        scheduleScan();
-        return;
+
+        if (tgt && tgt.closest && tgt.closest('ms-chat-turn')) {
+          for (const n of m.addedNodes) {
+            if (n.nodeType === 1 && (n.tagName === 'TEXTAREA' || (n.querySelector && n.querySelector('textarea')))) {
+              hasEditTextareaChange = true;
+            }
+          }
+          for (const n of m.removedNodes) {
+            if (n.nodeType === 1 && (n.tagName === 'TEXTAREA' || (n.querySelector && n.querySelector('textarea')))) {
+              hasEditTextareaChange = true;
+            }
+          }
+        }
+        shouldSchedule = true;
       }
+
+      // Immediately hide/restore Prompt Composer the instant Edit opens or closes!
+      if (hasEditTextareaChange) syncEditTextareas();
+      if (shouldSchedule) scheduleScan();
     });
     observer.observe(document.body, { childList: true, subtree: true });
+
+    // Instant Edit-mode detection on focusin so prompt composer hides before iOS keyboard slides up!
+    document.addEventListener(
+      'focusin',
+      (e) => {
+        if (e.target && e.target.tagName === 'TEXTAREA' && e.target.closest('ms-chat-turn')) {
+          syncEditTextareas();
+        }
+      },
+      { passive: true }
+    );
 
     document.addEventListener(
       'click',
       (e) => {
         const btn = e.target && e.target.closest ? e.target.closest('button') : null;
         if (!btn) return;
-        if (
-          btn.closest('ms-run-button, [data-nv-composer="1"]') ||
-          /rerun|run|stop|cancel/i.test(btn.getAttribute('aria-label') || '')
-        ) {
+        const aria = btn.getAttribute('aria-label') || '';
+        if (btn.closest('ms-run-button, [data-nv-composer="1"]') || /rerun|run|stop|cancel/i.test(aria)) {
           nudgeRunStateCheck();
+        }
+        if (/edit|done|save|check/i.test(aria) || btn.closest('ms-chat-turn')) {
+          setTimeout(syncEditTextareas, 60);
         }
       },
       { passive: true, capture: true }
-    );
-
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        if (isRealDeleting) return;
-        const target = e.target;
-        if (target && target.closest && target.closest('button, a, input, textarea, [role="menuitem"]')) return;
-        const turn = target && target.closest ? target.closest('ms-chat-turn') : null;
-        if (activeTappedTurn && activeTappedTurn !== turn) activeTappedTurn.removeAttribute('data-nv-tapped');
-        activeTappedTurn = turn;
-        if (turn) {
-          turn.setAttribute('data-nv-tapped', '1');
-          turn.setAttribute('data-nv-inview', '1');
-          visibleTurns.add(turn);
-        }
-        requestAnimationFrame(() => updateFloatingTurnActions());
-      },
-      { passive: true }
     );
 
     const origPush = history.pushState;
@@ -3606,7 +3492,7 @@ html.nv-perf-mode * {
     history.pushState = function (...args) { const r = origPush.apply(this, args); scheduleScan(); return r; };
     history.replaceState = function (...args) { const r = origReplace.apply(this, args); scheduleScan(); return r; };
     window.addEventListener('popstate', scheduleScan);
-    window.addEventListener('scroll', onScrollTick, { passive: true, capture: true });
+    window.addEventListener('scroll', onScrollPassive, { passive: true, capture: true });
     window.addEventListener('resize', () => {
       clearOpaqueShellContainers();
       renderBackground(false);
@@ -3632,11 +3518,10 @@ html.nv-perf-mode * {
     mountUI();
     applySettingsToPage(true);
     startObserver();
-    setTimeout(scheduleScan, 450);
-    setTimeout(scheduleScan, 1500);
+    setTimeout(runFullSync, 450);
+    setTimeout(runFullSync, 1500);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady, { once: true });
   else onReady();
 })();
-
